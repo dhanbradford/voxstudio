@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="VoxStudio" />
+  <title>VoxStudio — Estúdio Vocal Pessoal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { background: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .tab-active { background: #6366f1; color: #fff; }
+    .tab-inactive { background: #18181b; color: #a1a1aa; }
+    .tab-inactive:hover { background: #27272a; color: #e4e4e7; }
+    canvas { touch-action: none; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur border-b border-zinc-800 px-3 py-2.5">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-fuchsia-600 flex items-center justify-center font-bold text-lg shadow">V</div>
+        <div>
+          <h1 class="text-base font-bold leading-tight">VoxStudio</h1>
+          <p class="text-[11px] text-zinc-400">Estúdio Vocal Pessoal</p>
+        </div>
+        <button id="btnStreak" onclick="openDailyModal()" class="ml-2 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1 hover:bg-amber-500/25">
+          🔥 <span id="streakCount">0</span>d · Treino Diário
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button id="btnMic" onclick="toggleMic()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium flex items-center gap-1.5">
+          <span id="micDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+          <span id="micLabel">Ativar Microfone</span>
+        </button>
+        <button id="btnSim" onclick="toggleSim()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium">
+          🎛️ Simulador
+        </button>
+        <button onclick="exportBackup()" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-300" title="Exportar Backup JSON">
+          💾 Exportar
+        </button>
+        <label class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs text-zinc-300 cursor-pointer" title="Importar Backup JSON">
+          📂 Importar
+          <input type="file" accept=".json" class="hidden" onchange="importBackup(event)" />
+        </label>
+      </div>
+    </div>
+
+    <!-- MINI TUNER BAR -->
+    <div class="max-w-6xl mx-auto mt-2 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-[110px]">
+        <span class="text-[11px] uppercase tracking-wider text-zinc-400">Nota</span>
+        <span id="tunerNote" class="text-sm font-bold text-indigo-400 w-10">--</span>
+        <span id="tunerHz" class="text-[11px] text-zinc-400 font-mono">0 Hz</span>
+      </div>
+      <div class="flex-1 h-2 bg-zinc-800 rounded-full relative overflow-hidden">
+        <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-zinc-500 -translate-x-1/2"></div>
+        <div id="tunerIndicator" class="absolute top-0 bottom-0 w-2.5 bg-emerald-400 rounded-full transition-all duration-75" style="left: 50%; transform: translateX(-50%); opacity: 0.25;"></div>
+      </div>
+      <span id="tunerCents" class="text-[11px] font-mono text-zinc-400 min-w-[60px] text-right">0 cents</span>
+    </div>
+
+    <!-- TABS -->
+    <nav class="max-w-6xl mx-auto mt-2.5 grid grid-cols-3 gap-1.5">
+      <button onclick="switchTab('vocalizes')" id="tab-vocalizes" class="tab-active py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">🎹 Vocalizes &amp; Treino</button>
+      <button onclick="switchTab('range')" id="tab-range" class="tab-inactive py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">📏 Extensão Vocal</button>
+      <button onclick="switchTab('repertoire')" id="tab-repertoire" class="tab-inactive py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition">🎵 Repertório &amp; Karaokê</button>
+    </nav>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-4 space-y-4">
+
+    <!-- GUIDED DAILY BANNER -->
+    <div id="guidedBanner" class="hidden bg-indigo-950/60 border border-indigo-500/40 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <div class="text-xs font-bold text-indigo-300 uppercase tracking-wider">Treino Diário Guiado · Etapa <span id="guidedStepNum">1</span>/4</div>
+        <div id="guidedStepTitle" class="text-sm font-semibold text-white">Aquecimento</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="nextGuidedStep()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">Próxima Etapa →</button>
+        <button onclick="endGuidedSession(false)" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300">Encerrar</button>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: VOCALIZES ==================== -->
+    <section id="view-vocalizes" class="space-y-4">
+      <div class="grid lg:grid-cols-3 gap-4">
+        <!-- Lista de Vocalizes -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3 space-y-2.5 lg:col-span-1">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold">Biblioteca de Vocalizes (10)</h2>
+            <select id="vocalizeFilter" onchange="renderVocalizeList()" class="bg-zinc-800 border border-zinc-700 rounded-lg text-xs px-2 py-1">
+              <option value="all">Todos</option>
+              <option value="Aquecimento">Aquecimento</option>
+              <option value="Passagem">Passagem</option>
+              <option value="Extensão">Extensão</option>
+              <option value="Agilidade">Agilidade</option>
+              <option value="Sustentação">Sustentação</option>
+            </select>
+          </div>
+          <div id="vocalizeList" class="space-y-1.5 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Player + Musicograma -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3 lg:col-span-2">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <span id="exCategory" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">Aquecimento</span>
+              <h2 id="exTitle" class="text-lg font-bold mt-1">Vibrato Labial (Brrr)</h2>
+              <p id="exDesc" class="text-xs text-zinc-400">Relaxe os lábios e conecte a respiração em uma escala de 5 notas.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="shiftExKey(-1)" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">-1</button>
+              <span id="exKeyLabel" class="text-xs font-mono px-2 py-1 rounded-lg bg-zinc-950 border border-zinc-800 min-w-[54px] text-center">Fá2</span>
+              <button onclick="shiftExKey(1)" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">+1</button>
+            </div>
+          </div>
+
+          <div class="relative rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
+            <canvas id="vocalizeCanvas" width="760" height="240" class="w-full h-[220px] block"></canvas>
+            <div class="absolute top-2 right-2 bg-zinc-900/85 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs">
+              Alvo: <strong id="exTargetNote" class="text-indigo-300">--</strong> ·
+              <span id="exFeedback" class="text-zinc-300">Pronto</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button id="btnPlayEx" onclick="togglePlayExercise()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">▶ Iniciar Exercício</button>
+              <label class="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox" id="chkPianoGuide" checked class="accent-indigo-500" /> Com Piano
+              </label>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-zinc-400">
+              <span>BPM: <strong id="exBpmVal" class="text-zinc-200">96</strong></span>
+              <input type="range" id="exBpm" min="60" max="150" value="96" oninput="document.getElementById('exBpmVal').textContent=this.value" class="w-24 accent-indigo-500" />
+            </div>
+          </div>
+
+          <!-- Mini Piano Interativo -->
+          <div class="pt-1">
+            <div class="text-[11px] text-zinc-400 mb-1">Piano de Referência (toque para ouvir a nota)</div>
+            <div id="miniPiano" class="flex gap-0.5 overflow-x-auto pb-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: EXTENSÃO VOCAL ==================== -->
+    <section id="view-range" class="hidden space-y-4">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold">Teste Diagnóstico de Extensão Vocal</h2>
+            <p class="text-xs text-zinc-400">Ative o microfone (ou Simulador) e cante sua nota mais grave e mais aguda confortáveis.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnRangeLow" onclick="startRangeCapture('low')" class="px-3 py-1.5 rounded-xl bg-sky-600/20 border border-sky-500/40 text-sky-300 text-xs font-semibold hover:bg-sky-600/30">Capturar Grave</button>
+            <button id="btnRangeHigh" onclick="startRangeCapture('high')" class="px-3 py-1.5 rounded-xl bg-fuchsia-600/20 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-semibold hover:bg-fuchsia-600/30">Capturar Agudo</button>
+            <button onclick="saveRangeRecord()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold">Salvar Recorde</button>
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-3">
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+            <div class="text-[11px] text-zinc-400">Nota Mais Grave</div>
+            <div id="rangeLowLabel" class="text-2xl font-bold text-sky-400 mt-1">Fá2</div>
+          </div>
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+            <div class="text-[11px] text-zinc-400">Nota Mais Aguda</div>
+            <div id="rangeHighLabel" class="text-2xl font-bold text-fuchsia-400 mt-1">Ré4</div>
+          </div>
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+            <div class="text-[11px] text-zinc-400">Alcance Total</div>
+            <div id="rangeSpanLabel" class="text-2xl font-bold text-emerald-400 mt-1">1.8 oitavas</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="rangeStatus" class="text-xs text-zinc-400">Pronto para medir.</span>
+          <button onclick="calibrateFromRange()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">Calibrar Vocalizes com Minha Extensão</button>
+        </div>
+
+        <div>
+          <div class="text-[11px] text-zinc-400 mb-1.5">Mapa de Extensão (Dó2 a Dó6)</div>
+          <div id="rangeKeyboard" class="flex flex-wrap gap-0.5"></div>
+        </div>
+
+        <div class="border-t border-zinc-800 pt-3">
+          <h3 class="text-sm font-bold mb-2">Histórico de Evolução</h3>
+          <div id="rangeHistory" class="space-y-1.5 text-xs text-zinc-300"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: REPERTÓRIO & KARAOKÊ ==================== -->
+    <section id="view-repertoire" class="hidden space-y-4">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3.5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold">Estúdio de Repertório &amp; Karaokê</h2>
+            <p class="text-xs text-zinc-400">Envie seu playback limpo (<code>no_vocals.wav</code> / MP3) e o arquivo <code>_notas.json</code> gerado pela IA no Google Colab.</p>
+          </div>
+          <div id="aiBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300">
+            Modo Demo
+          </div>
+        </div>
+
+        <!-- Uploads -->
+        <div class="grid sm:grid-cols-3 gap-2">
+          <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold cursor-pointer">
+            🎵 Playback (WAV/MP3/M4A)
+            <input type="file" accept="audio/*" class="hidden" onchange="loadPlaybackAudio(event)" />
+          </label>
+          <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/35 border border-indigo-500/50 text-indigo-200 text-xs font-semibold cursor-pointer">
+            🧠 Notas IA (.json)
+            <input type="file" accept=".json,application/json" class="hidden" onchange="loadAINotesJSON(event)" />
+          </label>
+          <button onclick="loadDemoSong()" class="px-3 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-300">
+            ✨ Carregar Base Demo
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2">
+          <div>Música: <strong id="repSongTitle" class="text-zinc-200">Base Demo Pop/Ballad</strong></div>
+          <div>Áudio: <strong id="repAudioStatus" class="text-zinc-200">Sintetizador Demo</strong></div>
+        </div>
+
+        <!-- Controles de Transposição + Loop A-B -->
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 flex items-center justify-between">
+            <span class="text-xs font-semibold text-zinc-300">Transposição de Tom</span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="setRepTranspose(repTranspose - 1)" class="w-7 h-7 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-sm">-</button>
+              <span id="repTransposeLabel" class="font-mono text-xs min-w-[68px] text-center text-indigo-300 font-bold">0 st</span>
+              <button onclick="setRepTranspose(repTranspose + 1)" class="w-7 h-7 rounded-lg bg-zinc-800 hover:bg-zinc-700 font-bold text-sm">+</button>
+            </div>
+          </div>
+
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-zinc-300">Loop A-B</span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="setLoopPoint('A')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs">A: <span id="loopALabel">--</span></button>
+              <button onclick="setLoopPoint('B')" class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs">B: <span id="loopBLabel">--</span></button>
+              <button onclick="clearLoop()" class="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-zinc-400">Limpar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visor Alvo & Feedback -->
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-center">
+            <div class="text-[10px] uppercase text-zinc-400">Nota Alvo</div>
+            <div id="repTargetNote" class="text-xl font-bold text-indigo-400">--</div>
+          </div>
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-center">
+            <div class="text-[10px] uppercase text-zinc-400">Sua Voz</div>
+            <div id="repUserNote" class="text-xl font-bold text-emerald-400">--</div>
+          </div>
+          <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-center flex flex-col justify-center">
+            <div class="text-[10px] uppercase text-zinc-400">Feedback</div>
+            <div id="repFeedback" class="text-sm font-bold text-zinc-300">Aguardando</div>
+          </div>
+        </div>
+
+        <!-- Musicograma em Blocos (Piano Roll) -->
+        <div class="relative rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
+          <canvas id="repCanvas" width="840" height="300" class="w-full h-[270px] block"></canvas>
+        </div>
+
+        <!-- Transport -->
+        <div class="space-y-2">
+          <input type="range" id="repSeek" min="0" max="16" step="0.01" value="0" oninput="seekRepertoire(this.value)" class="w-full accent-indigo-500" />
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button id="btnRepPlay" onclick="toggleRepPlay()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">▶ Reproduzir</button>
+              <button onclick="stopRep()" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold">■ Parar</button>
+            </div>
+            <div class="text-xs font-mono text-zinc-400">
+              <span id="repTimeCur">00:00</span> / <span id="repTimeTot">00:16</span>
+            </div>
+          </div>
+        </div>
+
+        <audio id="repAudio" class="hidden" preload="metadata"></audio>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL TREINO DIÁRIO -->
+  <div id="dailyModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Configurar Treino Diário Guiado</h3>
+        <button onclick="closeDailyModal()" class="text-zinc-400 hover:text-white text-lg">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-zinc-400 mb-1">Foco do Dia</label>
+          <select id="dailyFocus" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm">
+            <option value="extensao">Expansão de Extensão Vocal</option>
+            <option value="agilidade">Agilidade &amp; Melismas</option>
+            <option value="equilibrio">Resistência &amp; Controle Completo</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-zinc-400 mb-1">Calibração de Tessitura</label>
+          <select id="dailyVoice" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm">
+            <option value="41">Contralto / Grave (Fá2 – Ré4)</option>
+            <option value="45">Mezzo / Médio (Lá2 – Fá4)</option>
+            <option value="48">Soprano / Agudo (Dó3 – Lá4)</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="startGuidedSession()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">Iniciar Trilha de 4 Etapas</button>
+    </div>
+  </div>
+
+<script>
+// ==================== UTILITIES ====================
+const NOTE_NAMES_PT = ['Dó', 'Dó#', 'Ré', 'Ré#', 'Mi', 'Fá', 'Fá#', 'Sol', 'Sol#', 'Lá', 'Lá#', 'Si'];
+
+function midiToName(midi) {
+  const m = Math.round(midi);
+  const oct = Math.floor(m / 12) - 1;
+  return `${NOTE_NAMES_PT[((m % 12) + 12) % 12]}${oct}`;
+}
+function midiToFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+function freqToMidi(freq) { return 69 + 12 * Math.log2(freq / 440); }
+function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// ==================== PERSISTENCE ====================
+const STORAGE_KEY = 'voxstudio_personal_v1';
+let appData = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || {
+  streak: 0,
+  lastStreakDate: '',
+  rangeLow: 41,  // Fá2
+  rangeHigh: 62, // Ré4
+  rangeHistory: []
+};
+function saveAppData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+  document.getElementById('streakCount').textContent = appData.streak;
+}
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `voxstudio_backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+}
+function importBackup(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      appData = { ...appData, ...parsed };
+      saveAppData();
+      renderRangeUI();
+      alert('Backup importado com sucesso!');
+    } catch {
+      alert('Arquivo de backup inválido.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ==================== AUDIO & PITCH DETECTION ====================
+let audioCtx = null;
+let micActive = false;
+let micStream = null;
+let analyser = null;
+let simActive = false;
+let detectedMidi = null;
+let detectedFreq = 0;
+
+function ensureAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(midi, duration = 0.45, gainLevel = 0.14) {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(midiToFreq(midi), now);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(gainLevel, now + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  osc.connect(g);
+  g.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+async function toggleMic() {
+  if (micActive) {
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    micActive = false;
+    document.getElementById('micDot').className = 'w-2 h-2 rounded-full bg-zinc-500';
+    document.getElementById('micLabel').textContent = 'Ativar Microfone';
+    return;
+  }
+  try {
+    ensureAudioCtx();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    src.connect(analyser);
+    micActive = true;
+    simActive = false;
+    document.getElementById('micDot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+    document.getElementById('micLabel').textContent = 'Microfone Ativo';
+    document.getElementById('btnSim').classList.remove('border-indigo-500', 'text-indigo-300');
+  } catch (err) {
+    alert('Não foi possível acessar o microfone. Verifique a permissão no Safari/navegador (exige HTTPS).');
+  }
+}
+
+function toggleSim() {
+  simActive = !simActive;
+  const btn = document.getElementById('btnSim');
+  if (simActive) {
+    btn.classList.add('border-indigo-500', 'text-indigo-300');
+  } else {
+    btn.classList.remove('border-indigo-500', 'text-indigo-300');
+    detectedMidi = null;
+  }
+}
+
+function autoCorrelate(buf, sampleRate) {
+  let size = buf.length;
+  let rms = 0;
+  for (let i = 0; i < size; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / size);
+  if (rms < 0.012) return -1;
+
+  let r1 = 0, r2 = size - 1, thres = 0.2;
+  for (let i = 0; i < size / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+  for (let i = 1; i < size / 2; i++) if (Math.abs(buf[size - i]) < thres) { r2 = size - i; break; }
+  buf = buf.slice(r1, r2);
+  size = buf.length;
+
+  const c = new Array(size).fill(0);
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size - i; j++) c[i] = c[i] + buf[j] * buf[j + i];
+  }
+  let d = 0;
+  while (c[d] > c[d + 1]) d++;
+  let maxval = -1, maxpos = -1;
+  for (let i = d; i < size; i++) {
+    if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+  }
+  const T0 = maxpos;
+  if (T0 <= 0) return -1;
+  const freq = sampleRate / T0;
+  return (freq >= 65 && freq <= 1200) ? freq : -1;
+}
+
+function updatePitchLoop() {
+  if (micActive && analyser) {
+    const buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    const freq = autoCorrelate(buf, audioCtx.sampleRate);
+    if (freq > 0) {
+      detectedFreq = freq;
+      detectedMidi = freqToMidi(freq);
+    } else {
+      detectedFreq = 0;
+      detectedMidi = null;
+    }
+  } else if (simActive) {
+    let target = 53;
+    if (repPlaying) {
+      const n = getActiveRepNote();
+      if (n) target = n.midi + repTranspose;
+    } else if (exPlaying) {
+      const n = getActiveExNote();
+      if (n) target = n;
+    }
+    const wobble = Math.sin(performance.now() / 220) * 0.12;
+    detectedMidi = target + wobble;
+    detectedFreq = midiToFreq(detectedMidi);
+  }
+
+  // Update mini tuner
+  const noteEl = document.getElementById('tunerNote');
+  const hzEl = document.getElementById('tunerHz');
+  const centsEl = document.getElementById('tunerCents');
+  const indEl = document.getElementById('tunerIndicator');
+
+  if (detectedMidi !== null) {
+    const rounded = Math.round(detectedMidi);
+    const cents = Math.round((detectedMidi - rounded) * 100);
+    noteEl.textContent = midiToName(rounded);
+    hzEl.textContent = `${Math.round(detectedFreq)} Hz`;
+    centsEl.textContent = `${cents >= 0 ? '+' : ''}${cents} cents`;
+    const pct = Math.max(5, Math.min(95, 50 + (cents / 50) * 45));
+    indEl.style.left = `${pct}%`;
+    indEl.style.opacity = '1';
+    indEl.className = `absolute top-0 bottom-0 w-2.5 rounded-full transition-all duration-75 ${Math.abs(cents) <= 15 ? 'bg-emerald-400' : 'bg-amber-400'}`;
+
+    if (rangeCaptureMode === 'low') {
+      const m = Math.round(detectedMidi);
+      if (m < appData.rangeLow || capturedTemp === null) { capturedTemp = m; appData.rangeLow = m; renderRangeUI(); }
+    } else if (rangeCaptureMode === 'high') {
+      const m = Math.round(detectedMidi);
+      if (m > appData.rangeHigh || capturedTemp === null) { capturedTemp = m; appData.rangeHigh = m; renderRangeUI(); }
+    }
+  } else {
+    noteEl.textContent = '--';
+    hzEl.textContent = '0 Hz';
+    centsEl.textContent = '0 cents';
+    indEl.style.opacity = '0.25';
+  }
+
+  drawVocalizeCanvas();
+  drawRepertoireCanvas();
+  requestAnimationFrame(updatePitchLoop);
+}
+
+// ==================== TABS ====================
+function switchTab(name) {
+  ['vocalizes', 'range', 'repertoire'].forEach(t => {
+    document.getElementById(`view-${t}`).classList.toggle('hidden', t !== name);
+    document.getElementById(`tab-${t}`).className = (t === name ? 'tab-active' : 'tab-inactive') + ' py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition';
+  });
+}
+
+// ==================== TAB 1: VOCALIZES ====================
+const EXERCISES = [
+  { id: 1, title: 'Vibrato Labial (Brrr)', cat: 'Aquecimento', desc: 'Escala de 5 notas para relaxar pregas vocais e apoiar o ar.', pattern: [0,2,4,5,7,5,4,2,0] },
+  { id: 2, title: 'Sirenamento em U', cat: 'Aquecimento', desc: 'Salto suave de oitava para conectar registro de peito e cabeça.', pattern: [0,12,0] },
+  { id: 3, title: 'Bocca Chiusa (Humming)', cat: 'Aquecimento', desc: 'Ressonância frontal leve em tríade ascendente e descendente.', pattern: [0,4,7,4,0] },
+  { id: 4, title: 'Arpejo de Passagem', cat: 'Passagem', desc: 'Trabalha a transição suave no primo passaggio sem quebrar.', pattern: [0,4,7,12,7,4,0] },
+  { id: 5, title: 'Oitava Controlada (Gug)', cat: 'Passagem', desc: 'Consoante "G" para manter fechamento glótico firme nos médios.', pattern: [0,7,12,7,0] },
+  { id: 6, title: 'Expansão de 5ª + 9ª', cat: 'Extensão', desc: 'Alcança notas mais agudas com leveza e espaço faríngeo.', pattern: [0,4,7,11,14,11,7,4,0] },
+  { id: 7, title: 'Escada de Extensão Aguda', cat: 'Extensão', desc: 'Progride até a oitava e meia fortalecendo os agudos.', pattern: [0,2,4,5,7,9,11,12,11,9,7,5,4,2,0] },
+  { id: 8, title: 'Melisma Pentatônico', cat: 'Agilidade', desc: 'Precisão rápida em cada grau da pentatônica.', pattern: [0,2,4,7,9,7,4,2,0] },
+  { id: 9, title: 'Staccato Rápido (Ha-Ha)', cat: 'Agilidade', desc: 'Ativa o diafragma e agilidade articulatória.', pattern: [0,4,7,4,0,4,7,12] },
+  { id: 10, title: 'Sustentação em Nota Longa', cat: 'Sustentação', desc: 'Estabilidade de afinação e fluxo contínuo de ar.', pattern: [0,0,0,0,7,7,7,7,0,0,0,0] }
+];
+let currentEx = EXERCISES[0];
+let exBaseMidi = appData.rangeLow || 41;
+let exPlaying = false;
+let exStartTime = 0;
+
+function renderVocalizeList() {
+  const filter = document.getElementById('vocalizeFilter').value;
+  const list = document.getElementById('vocalizeList');
+  list.innerHTML = '';
+  EXERCISES.filter(e => filter === 'all' || e.cat === filter).forEach(ex => {
+    const active = ex.id === currentEx.id;
+    const btn = document.createElement('button');
+    btn.className = `w-full text-left p-2.5 rounded-xl border transition ${active ? 'bg-indigo-600/20 border-indigo-500 text-white' : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:bg-zinc-800'}`;
+    btn.innerHTML = `<div class="text-[10px] uppercase tracking-wider ${active ? 'text-indigo-300' : 'text-zinc-500'}">${ex.cat}</div><div class="text-xs font-bold mt-0.5">${ex.title}</div>`;
+    btn.onclick = () => selectExercise(ex);
+    list.appendChild(btn);
+  });
+}
+
+function selectExercise(ex) {
+  currentEx = ex;
+  exPlaying = false;
+  document.getElementById('btnPlayEx').textContent = '▶ Iniciar Exercício';
+  document.getElementById('exCategory').textContent = ex.cat;
+  document.getElementById('exTitle').textContent = ex.title;
+  document.getElementById('exDesc').textContent = ex.desc;
+  document.getElementById('exKeyLabel').textContent = midiToName(exBaseMidi);
+  renderVocalizeList();
+}
+
+function shiftExKey(delta) {
+  exBaseMidi = Math.max(36, Math.min(72, exBaseMidi + delta));
+  document.getElementById('exKeyLabel').textContent = midiToName(exBaseMidi);
+}
+
+function getActiveExNote() {
+  if (!exPlaying) return null;
+  const beatDur = 60 / Number(document.getElementById('exBpm').value);
+  const elapsed = (performance.now() - exStartTime) / 1000;
+  const idx = Math.floor(elapsed / beatDur);
+  if (idx >= currentEx.pattern.length) return null;
+  return exBaseMidi + currentEx.pattern[idx];
+}
+
+let lastPlayedExIdx = -1;
+function togglePlayExercise() {
+  exPlaying = !exPlaying;
+  if (exPlaying) {
+    ensureAudioCtx();
+    exStartTime = performance.now();
+    lastPlayedExIdx = -1;
+    document.getElementById('btnPlayEx').textContent = '■ Parar Exercício';
+  } else {
+    document.getElementById('btnPlayEx').textContent = '▶ Iniciar Exercício';
+  }
+}
+
+function drawVocalizeCanvas() {
+  const c = document.getElementById('vocalizeCanvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const notes = currentEx.pattern.map(p => exBaseMidi + p);
+  const minM = Math.min(...notes) - 3;
+  const maxM = Math.max(...notes) + 3;
+  const span = Math.max(1, maxM - minM);
+
+  // Horizontal grid
+  ctx.font = '11px monospace';
+  for (let m = minM; m <= maxM; m++) {
+    const y = h - 20 - ((m - minM) / span) * (h - 40);
+    ctx.strokeStyle = '#1f1f23';
+    ctx.beginPath(); ctx.moveTo(46, y); ctx.lineTo(w, y); ctx.stroke();
+    if (m % 2 === 0) {
+      ctx.fillStyle = '#71717a';
+      ctx.fillText(midiToName(m), 6, y + 4);
+    }
+  }
+
+  const beatDur = 60 / Number(document.getElementById('exBpm').value);
+  let activeIdx = -1;
+  if (exPlaying) {
+    const elapsed = (performance.now() - exStartTime) / 1000;
+    activeIdx = Math.floor(elapsed / beatDur);
+    if (activeIdx >= notes.length) {
+      exPlaying = false;
+      document.getElementById('btnPlayEx').textContent = '▶ Iniciar Exercício';
+      activeIdx = -1;
+    } else if (activeIdx !== lastPlayedExIdx) {
+      lastPlayedExIdx = activeIdx;
+      if (document.getElementById('chkPianoGuide').checked) playTone(notes[activeIdx], beatDur * 0.9, 0.13);
+    }
+  }
+
+  const usableW = w - 60;
+  const bw = usableW / notes.length;
+  notes.forEach((m, i) => {
+    const x = 50 + i * bw;
+    const y = h - 20 - ((m - minM) / span) * (h - 40);
+    const isAct = i === activeIdx;
+    ctx.fillStyle = isAct ? '#6366f1' : '#312e81';
+    ctx.strokeStyle = isAct ? '#a5b4fc' : '#4f46e5';
+    ctx.lineWidth = isAct ? 2 : 1;
+    ctx.beginPath();
+    ctx.roundRect(x + 2, y - 10, bw - 4, 20, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(midiToName(m), x + 8, y + 4);
+  });
+
+  // Live voice marker
+  const targetNote = activeIdx >= 0 ? notes[activeIdx] : null;
+  document.getElementById('exTargetNote').textContent = targetNote !== null ? midiToName(targetNote) : '--';
+  if (detectedMidi !== null) {
+    const clamped = Math.max(minM, Math.min(maxM, detectedMidi));
+    const y = h - 20 - ((clamped - minM) / span) * (h - 40);
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath(); ctx.arc(activeIdx >= 0 ? 50 + activeIdx * bw + bw / 2 : 60, y, 7, 0, Math.PI * 2); ctx.fill();
+    if (targetNote !== null) {
+      const diff = detectedMidi - targetNote;
+      document.getElementById('exFeedback').textContent = Math.abs(diff) <= 0.45 ? '✓ Acertou!' : (diff < 0 ? '↑ Subir' : '↓ Descer');
+    }
+  }
+}
+
+function buildMiniPiano() {
+  const el = document.getElementById('miniPiano');
+  el.innerHTML = '';
+  for (let m = 41; m <= 65; m++) {
+    const isSharp = NOTE_NAMES_PT[m % 12].includes('#');
+    const b = document.createElement('button');
+    b.className = `${isSharp ? 'bg-zinc-800 text-zinc-200 h-12 min-w-[26px]' : 'bg-zinc-100 text-zinc-900 h-16 min-w-[32px]'} rounded-b-lg border border-zinc-600 text-[9px] font-bold flex items-end justify-center pb-1 active:bg-indigo-400`;
+    b.textContent = midiToName(m);
+    b.onclick = () => playTone(m, 0.5, 0.16);
+    el.appendChild(b);
+  }
+}
+
+// ==================== GUIDED DAILY TRAINING ====================
+let guidedSteps = [];
+let guidedIdx = 0;
+
+function openDailyModal() { document.getElementById('dailyModal').classList.remove('hidden'); }
+function closeDailyModal() { document.getElementById('dailyModal').classList.add('hidden'); }
+
+function startGuidedSession() {
+  const focus = document.getElementById('dailyFocus').value;
+  exBaseMidi = Number(document.getElementById('dailyVoice').value);
+  const third = focus === 'agilidade' ? EXERCISES[7] : (focus === 'equilibrio' ? EXERCISES[9] : EXERCISES[5]);
+  guidedSteps = [EXERCISES[0], EXERCISES[3], third, EXERCISES[6]];
+  guidedIdx = 0;
+  closeDailyModal();
+  switchTab('vocalizes');
+  document.getElementById('guidedBanner').classList.remove('hidden');
+  applyGuidedStep();
+}
+function applyGuidedStep() {
+  document.getElementById('guidedStepNum').textContent = guidedIdx + 1;
+  document.getElementById('guidedStepTitle').textContent = `${guidedSteps[guidedIdx].cat}: ${guidedSteps[guidedIdx].title}`;
+  selectExercise(guidedSteps[guidedIdx]);
+}
+function nextGuidedStep() {
+  if (guidedIdx < guidedSteps.length - 1) {
+    guidedIdx++;
+    applyGuidedStep();
+  } else {
+    endGuidedSession(true);
+  }
+}
+function endGuidedSession(completed) {
+  document.getElementById('guidedBanner').classList.add('hidden');
+  if (completed) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (appData.lastStreakDate !== today) {
+      appData.streak += 1;
+      appData.lastStreakDate = today;
+      saveAppData();
+    }
+    alert(`🎉 Treino Diário concluído! Ofensiva atual: ${appData.streak} dia(s).`);
+  }
+}
+
+// ==================== TAB 2: RANGE ====================
+let rangeCaptureMode = null;
+let capturedTemp = null;
+
+function startRangeCapture(mode) {
+  rangeCaptureMode = mode;
+  capturedTemp = null;
+  document.getElementById('rangeStatus').textContent = mode === 'low' ? 'Cante sua nota mais GRAVE confortável...' : 'Cante sua nota mais AGUDA confortável...';
+  setTimeout(() => {
+    rangeCaptureMode = null;
+    document.getElementById('rangeStatus').textContent = 'Captura finalizada.';
+  }, 4500);
+}
+function renderRangeUI() {
+  document.getElementById('rangeLowLabel').textContent = midiToName(appData.rangeLow);
+  document.getElementById('rangeHighLabel').textContent = midiToName(appData.rangeHigh);
+  const oct = ((appData.rangeHigh - appData.rangeLow) / 12).toFixed(1);
+  document.getElementById('rangeSpanLabel').textContent = `${oct} oitavas`;
+
+  const kb = document.getElementById('rangeKeyboard');
+  kb.innerHTML = '';
+  for (let m = 36; m <= 84; m++) {
+    const inRange = m >= appData.rangeLow && m <= appData.rangeHigh;
+    const d = document.createElement('div');
+    d.className = `px-1.5 py-2 rounded text-[9px] font-mono ${inRange ? 'bg-indigo-500 text-white font-bold' : 'bg-zinc-950 text-zinc-600 border border-zinc-800'}`;
+    d.textContent = midiToName(m);
+    kb.appendChild(d);
+  }
+
+  const hist = document.getElementById('rangeHistory');
+  hist.innerHTML = appData.rangeHistory.length ? '' : '<div class="text-zinc-500">Nenhum recorde salvo ainda.</div>';
+  appData.rangeHistory.slice().reverse().forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'flex justify-between bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5';
+    row.innerHTML = `<span>${r.date}</span><span class="font-bold text-indigo-300">${midiToName(r.low)} → ${midiToName(r.high)} (${r.oct} oit.)</span>`;
+    hist.appendChild(row);
+  });
+}
+function saveRangeRecord() {
+  appData.rangeHistory.push({
+    date: new Date().toLocaleDateString('pt-BR'),
+    low: appData.rangeLow,
+    high: appData.rangeHigh,
+    oct: ((appData.rangeHigh - appData.rangeLow) / 12).toFixed(1)
+  });
+  saveAppData();
+  renderRangeUI();
+}
+function calibrateFromRange() {
+  exBaseMidi = appData.rangeLow;
+  document.getElementById('exKeyLabel').textContent = midiToName(exBaseMidi);
+  alert(`Vocalizes calibrados para começar em ${midiToName(exBaseMidi)}.`);
+}
+
+// ==================== TAB 3: REPERTOIRE & AI JSON ====================
+const DEMO_NOTES = [
+  { time: 0.4, duration: 1.0, midi: 53, note: 'Fá3' },
+  { time: 1.6, duration: 0.9, midi: 55, note: 'Sol3' },
+  { time: 2.7, duration: 1.1, midi: 57, note: 'Lá3' },
+  { time: 4.0, duration: 1.2, midi: 58, note: 'Lá#3' },
+  { time: 5.5, duration: 0.9, midi: 57, note: 'Lá3' },
+  { time: 6.6, duration: 1.0, midi: 55, note: 'Sol3' },
+  { time: 7.8, duration: 1.4, midi: 53, note: 'Fá3' },
+  { time: 9.6, duration: 0.8, midi: 57, note: 'Lá3' },
+  { time: 10.6, duration: 0.8, midi: 60, note: 'Dó4' },
+  { time: 11.6, duration: 1.2, midi: 62, note: 'Ré4' },
+  { time: 13.0, duration: 1.0, midi: 60, note: 'Dó4' },
+  { time: 14.2, duration: 1.5, midi: 53, note: 'Fá3' }
+];
+
+let repNotes = [...DEMO_NOTES];
+let repDuration = 16;
+let repTranspose = 0;
+let repPlaying = false;
+let repCurrentTime = 0;
+let repLastFrame = 0;
+let repHasAudioFile = false;
+let loopA = null, loopB = null;
+const repAudio = document.getElementById('repAudio');
+
+function loadDemoSong() {
+  repHasAudioFile = false;
+  repAudio.src = '';
+  repNotes = [...DEMO_NOTES];
+  repDuration = 16;
+  repCurrentTime = 0;
+  document.getElementById('repSongTitle').textContent = 'Base Demo Pop/Ballad';
+  document.getElementById('repAudioStatus').textContent = 'Sintetizador Demo';
+  document.getElementById('aiBadge').textContent = 'Modo Demo';
+  document.getElementById('aiBadge').className = 'text-xs font-semibold px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300';
+  document.getElementById('repSeek').max = repDuration;
+  document.getElementById('repTimeTot').textContent = formatTime(repDuration);
+}
+
+function loadPlaybackAudio(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  repAudio.src = URL.createObjectURL(file);
+  repHasAudioFile = true;
+  document.getElementById('repAudioStatus').textContent = file.name;
+  repAudio.onloadedmetadata = () => {
+    repDuration = Math.max(repAudio.duration || 16, repNotes.length ? repNotes[repNotes.length - 1].time + 2 : 16);
+    document.getElementById('repSeek').max = repDuration;
+    document.getElementById('repTimeTot').textContent = formatTime(repDuration);
+  };
+}
+
+function loadAINotesJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      const arr = Array.isArray(data) ? data : (data.notes || []);
+      if (!arr.length) throw new Error('Nenhuma nota encontrada');
+      repNotes = arr
+        .map(n => ({
+          time: Number(n.time ?? n.start ?? 0),
+          duration: Math.max(0.08, Number(n.duration ?? (n.end ? n.end - n.start : 0.25))),
+          midi: Math.round(Number(n.midi ?? n.pitch ?? 60))
+        }))
+        .sort((a, b) => a.time - b.time);
+      const lastEnd = repNotes[repNotes.length - 1].time + repNotes[repNotes.length - 1].duration + 2;
+      repDuration = repHasAudioFile && repAudio.duration ? Math.max(repAudio.duration, lastEnd) : lastEnd;
+      document.getElementById('repSongTitle').textContent = data.title || file.name.replace('_notas.json', '');
+      document.getElementById('aiBadge').textContent = `IA Sincronizada · ${repNotes.length} notas`;
+      document.getElementById('aiBadge').className = 'text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300';
+      document.getElementById('repSeek').max = repDuration;
+      document.getElementById('repTimeTot').textContent = formatTime(repDuration);
+      repCurrentTime = 0;
+    } catch (err) {
+      alert('Não foi possível ler o arquivo JSON de notas. Verifique se ele foi gerado pelo script do Colab.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function setRepTranspose(val) {
+  repTranspose = Math.max(-6, Math.min(6, val));
+  document.getElementById('repTransposeLabel').textContent = `${repTranspose > 0 ? '+' : ''}${repTranspose} st`;
+}
+function setLoopPoint(p) {
+  if (p === 'A') { loopA = repCurrentTime; document.getElementById('loopALabel').textContent = formatTime(loopA); }
+  else { loopB = repCurrentTime; document.getElementById('loopBLabel').textContent = formatTime(loopB); }
+}
+function clearLoop() {
+  loopA = null; loopB = null;
+  document.getElementById('loopALabel').textContent = '--';
+  document.getElementById('loopBLabel').textContent = '--';
+}
+function seekRepertoire(val) {
+  repCurrentTime = Number(val);
+  if (repHasAudioFile) repAudio.currentTime = repCurrentTime;
+}
+function toggleRepPlay() {
+  ensureAudioCtx();
+  repPlaying = !repPlaying;
+  if (repPlaying) {
+    repLastFrame = performance.now();
+    if (repHasAudioFile) {
+      repAudio.currentTime = repCurrentTime;
+      repAudio.play().catch(() => {});
+    }
+    document.getElementById('btnRepPlay').textContent = '⏸ Pausar';
+  } else {
+    if (repHasAudioFile) repAudio.pause();
+    document.getElementById('btnRepPlay').textContent = '▶ Reproduzir';
+  }
+}
+function stopRep() {
+  repPlaying = false;
+  repCurrentTime = 0;
+  if (repHasAudioFile) { repAudio.pause(); repAudio.currentTime = 0; }
+  document.getElementById('btnRepPlay').textContent = '▶ Reproduzir';
+  document.getElementById('repSeek').value = 0;
+  document.getElementById('repTimeCur').textContent = formatTime(0);
+}
+
+function getActiveRepNote() {
+  return repNotes.find(n => repCurrentTime >= n.time && repCurrentTime <= n.time + n.duration) || null;
+}
+
+function drawRepertoireCanvas() {
+  const c = document.getElementById('repCanvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+
+  // Advance clock
+  if (repPlaying) {
+    const now = performance.now();
+    const dt = (now - repLastFrame) / 1000;
+    repLastFrame = now;
+    repCurrentTime = repHasAudioFile && !repAudio.paused ? repAudio.currentTime : repCurrentTime + dt;
+    if (loopA !== null && loopB !== null && loopB > loopA && repCurrentTime >= loopB) {
+      repCurrentTime = loopA;
+      if (repHasAudioFile) repAudio.currentTime = loopA;
+    }
+    if (repCurrentTime >= repDuration) stopRep();
+    document.getElementById('repSeek').value = repCurrentTime;
+    document.getElementById('repTimeCur').textContent = formatTime(repCurrentTime);
+  }
+
+  ctx.clearRect(0, 0, w, h);
+  const windowSec = 6;
+  const playheadX = w * 0.25;
+  const pxPerSec = (w - 60) / windowSec;
+
+  const visibleNotes = repNotes.filter(n => (n.time + n.duration) >= repCurrentTime - 1.5 && n.time <= repCurrentTime + windowSec);
+  const baseMidis = (visibleNotes.length ? visibleNotes : repNotes).map(n => n.midi + repTranspose);
+  const minM = Math.max(36, Math.min(...baseMidis) - 4);
+  const maxM = Math.min(84, Math.max(...baseMidis) + 4);
+  const span = Math.max(12, maxM - minM);
+
+  // Horizontal note grid
+  ctx.font = '11px monospace';
+  for (let m = minM; m <= maxM; m++) {
+    const y = h - 22 - ((m - minM) / span) * (h - 44);
+    ctx.strokeStyle = '#18181b';
+    ctx.beginPath(); ctx.moveTo(46, y); ctx.lineTo(w, y); ctx.stroke();
+    if (m % 2 === 0) {
+      ctx.fillStyle = '#71717a';
+      ctx.fillText(midiToName(m), 4, y + 4);
+    }
+  }
+
+  // Draw note blocks
+  visibleNotes.forEach(n => {
+    const m = n.midi + repTranspose;
+    const x = playheadX + (n.time - repCurrentTime) * pxPerSec;
+    const bw = Math.max(26, n.duration * pxPerSec);
+    const y = h - 22 - ((m - minM) / span) * (h - 44);
+    const active = repCurrentTime >= n.time && repCurrentTime <= n.time + n.duration;
+    ctx.fillStyle = active ? '#6366f1' : '#312e81';
+    ctx.strokeStyle = active ? '#c7d2fe' : '#4f46e5';
+    ctx.lineWidth = active ? 2 : 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y - 11, bw, 22, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(midiToName(m), x + 6, y + 4);
+  });
+
+  // Playhead line
+  ctx.strokeStyle = '#f43f5e';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(playheadX, 0); ctx.lineTo(playheadX, h); ctx.stroke();
+
+  // Target & feedback
+  const activeNote = getActiveRepNote();
+  const targetM = activeNote ? activeNote.midi + repTranspose : null;
+  document.getElementById('repTargetNote').textContent = targetM !== null ? midiToName(targetM) : '--';
+  document.getElementById('repUserNote').textContent = detectedMidi !== null ? midiToName(Math.round(detectedMidi)) : '--';
+
+  if (detectedMidi !== null) {
+    const clamped = Math.max(minM, Math.min(maxM, detectedMidi));
+    const y = h - 22 - ((clamped - minM) / span) * (h - 44);
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath(); ctx.arc(playheadX, y, 7, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const fb = document.getElementById('repFeedback');
+  if (targetM !== null && detectedMidi !== null) {
+    const diff = detectedMidi - targetM;
+    if (Math.abs(diff) <= 0.45) { fb.textContent = '✓ Acertou!'; fb.className = 'text-sm font-bold text-emerald-400'; }
+    else if (diff < 0) { fb.textContent = '↑ Subir voz'; fb.className = 'text-sm font-bold text-amber-400'; }
+    else { fb.textContent = '↓ Descer voz'; fb.className = 'text-sm font-bold text-sky-400'; }
+  } else {
+    fb.textContent = repPlaying ? 'Cante agora...' : 'Aguardando';
+    fb.className = 'text-sm font-bold text-zinc-400';
+  }
+}
+
+// ==================== INIT ====================
+saveAppData();
+renderVocalizeList();
+selectExercise(EXERCISES[0]);
+buildMiniPiano();
+renderRangeUI();
+loadDemoSong();
+requestAnimationFrame(updatePitchLoop);
+</script>
+</body>
+</html>
